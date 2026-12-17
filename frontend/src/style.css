@@ -1,0 +1,7 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+main { max-width: 34rem; margin: auto; padding: 1.5rem; }
+ul { list-style: none; padding: 0; }
+li { border-left: 0.5rem solid #1f8a70; padding: 0.5rem 1rem; margin-bottom: 1rem; }
+li.not_enough_data { border-left: 0.5rem dashed #888; }
+h2 { margin: 0; font-size: 1rem; }
+strong { font-size: 1.8rem; }
