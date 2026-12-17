@@ -1,78 +1,37 @@
-import { Activity, Clock, MapPin, Trophy } from "lucide-react";
-import { formatTime } from "@/lib/airQuality";
+import { Activity, Clock, MapPin, TrendingUp } from "lucide-react";
+import { formatDateTime, hasReading } from "@/lib/airQuality";
 
-export function OverviewCards({ data }) {
-  const grounds = data?.grounds ?? [];
-  const withReadings = grounds.filter(
-    (g) => g.reading?.pm25 !== undefined && g.reading?.pm25 !== null
-  );
-
-  const bestGround = withReadings.length > 0 ? withReadings[0] : null;
-  const avgPm25 =
-    withReadings.length > 0
-      ? (
-          withReadings.reduce((sum, g) => sum + g.reading.pm25, 0) /
-          withReadings.length
-        ).toFixed(1)
-      : "—";
+export function OverviewCards({ grounds, generatedAt }) {
+  const readings = grounds.filter(hasReading);
+  const average = readings.length
+    ? (readings.reduce((sum, g) => sum + g.reading.pm25, 0) / readings.length).toFixed(1)
+    : "—";
+  const highest = readings.at(-1);
 
   const stats = [
+    { label: "Average PM2.5", value: average, sub: "µg/m³", icon: Activity },
     {
-      label: "Best Ground Now",
-      value: bestGround ? bestGround.ground : "—",
-      sub: bestGround
-        ? `${bestGround.reading.pm25} µg/m³ PM2.5`
-        : "No readings available",
-      icon: Trophy,
-      accent: "text-emerald-400",
+      label: "Highest PM2.5",
+      value: highest ? highest.reading.pm25 : "—",
+      sub: highest ? highest.ground : "No readings",
+      icon: TrendingUp,
     },
-    {
-      label: "Average PM2.5",
-      value: avgPm25 === "—" ? "—" : `${avgPm25} µg/m³`,
-      sub: `Across ${withReadings.length} reporting ground${
-        withReadings.length === 1 ? "" : "s"
-      }`,
-      icon: Activity,
-      accent: "text-sky-400",
-    },
-    {
-      label: "Grounds Tracked",
-      value: `${grounds.length}`,
-      sub: "Sorted lowest PM2.5 first",
-      icon: MapPin,
-      accent: "text-amber-400",
-    },
-    {
-      label: "Last Checked",
-      value: formatTime(data?.generatedAt),
-      sub: "Local browser time",
-      icon: Clock,
-      accent: "text-muted-foreground",
-    },
+    { label: "Grounds", value: grounds.length, sub: `${readings.length} with readings`, icon: MapPin },
+    { label: "Data generated", value: formatDateTime(generatedAt), sub: "Your local time", icon: Clock },
   ];
 
   return (
-    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {stats.map((stat) => {
-        const Icon = stat.icon;
-        return (
-          <div
-            key={stat.label}
-            className="rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {stat.label}
-              </span>
-              <Icon className={`h-4 w-4 ${stat.accent}`} />
-            </div>
-            <p className="mt-3 truncate text-2xl font-semibold tracking-tight text-foreground">
-              {stat.value}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{stat.sub}</p>
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {stats.map(({ label, value, sub, icon: Icon }) => (
+        <div key={label} className="rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center justify-between gap-2 text-muted-foreground">
+            <span className="text-xs font-medium uppercase tracking-wider">{label}</span>
+            <Icon className="h-4 w-4 shrink-0 text-emerald-400" />
           </div>
-        );
-      })}
+          <p className="mt-3 text-xl font-semibold tabular-nums sm:text-2xl">{value}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
+        </div>
+      ))}
     </section>
   );
 }
