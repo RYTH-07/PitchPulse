@@ -1,3 +1,4 @@
+import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import { getPm25Status } from "@/lib/airQuality";
@@ -11,7 +12,7 @@ export function StationMap({ grounds }) {
   const bounds = points.map((g) => [g.reading.lat, g.reading.lon]);
 
   return (
-    <section id="map" className="scroll-mt-20 rounded-xl border border-border bg-card p-5">
+    <section id="map" className="scroll-mt-20 glass rounded-2xl p-5">
       <h2 className="text-lg font-semibold">Air-quality stations</h2>
       <p className="text-xs text-muted-foreground">
         Pins mark the monitoring stations, not the grounds. Tap a pin for details.
@@ -22,6 +23,7 @@ export function StationMap({ grounds }) {
           bounds={bounds}
           boundsOptions={{ padding: [40, 40], maxZoom: 13 }}
           scrollWheelZoom={false}
+          dragging={!L.Browser.mobile} // lets phones scroll past the map
           className="h-full w-full"
         >
           <TileLayer
