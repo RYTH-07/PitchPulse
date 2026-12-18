@@ -61,10 +61,22 @@ def _newest_reading(station, items, sensor_ids):
     }
 
 
-def fetch_readings(key, centre):
+READINGS_TTL = 30 * 60  # seconds
+
+
+def fetch_readings(key, centre, radius_m=25000, cached=None, refresh=False):
+    """Newest PM2.5 reading per station near centre. `cached` (see cache.cached) keeps the list for 30 minutes."""
+    def fetch():
+        return _fetch_readings(key, centre, radius_m)
+    if cached is None:
+        return fetch()
+    return cached(f"readings:{centre[0]:.3f},{centre[1]:.3f}:{radius_m}", READINGS_TTL, fetch, refresh=refresh)
+
+
+def _fetch_readings(key, centre, radius_m):
     cutoff = datetime.now(timezone.utc) - timedelta(days=2)
     readings = []
-    stations = _get(f"/locations?coordinates={centre[0]},{centre[1]}&radius=25000&limit=100", key)
+    stations = _get(f"/locations?coordinates={centre[0]},{centre[1]}&radius={radius_m}&limit=100", key)
     for station in stations:
         try:  # one broken station must not stop the rest
             last = _time_or_none(station.get("datetimeLast"))

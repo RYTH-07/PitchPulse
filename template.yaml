@@ -21,8 +21,14 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api_lambda.handler
-      Environment: { Variables: { TABLE_NAME: !Ref Table } }
-      Policies: [{ DynamoDBReadPolicy: { TableName: !Ref Table } }]
+      Environment: { Variables: { TABLE_NAME: !Ref Table, OPENAQ_API_KEY: !Ref OpenAqApiKey } }
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }  # caches grounds and readings
+        - Version: "2012-10-17"  # Amazon Location Places, signed by the function's role (no API key)
+          Statement:
+            - Effect: Allow
+              Action: ["geo-places:SearchText", "geo-places:ReverseGeocode"]
+              Resource: "*"
       FunctionUrlConfig:
         AuthType: NONE
         Cors: { AllowOrigins: ["*"], AllowMethods: ["GET"] }

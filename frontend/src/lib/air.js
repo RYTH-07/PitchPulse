@@ -1,0 +1,95 @@
+// Category names come from the backend (comparison.py PM25_BANDS); colours are only styling.
+const BANDS = {
+  good: { badge: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300", bar: "bg-emerald-400", text: "text-emerald-300" },
+  moderate: { badge: "border-yellow-500/40 bg-yellow-500/10 text-yellow-300", bar: "bg-yellow-400", text: "text-yellow-300" },
+  "unhealthy for sensitive groups": { badge: "border-orange-500/40 bg-orange-500/10 text-orange-300", bar: "bg-orange-400", text: "text-orange-300" },
+  unhealthy: { badge: "border-red-500/40 bg-red-500/10 text-red-300", bar: "bg-red-400", text: "text-red-300" },
+  "very unhealthy": { badge: "border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300", bar: "bg-fuchsia-400", text: "text-fuchsia-300" },
+  hazardous: { badge: "border-rose-500/40 bg-rose-500/10 text-rose-300", bar: "bg-rose-500", text: "text-rose-300" },
+};
+const NO_BAND = { badge: "border-white/15 bg-white/5 text-slate-300", bar: "bg-slate-500", text: "text-slate-300" };
+
+export const bandOf = (category) => BANDS[category] ?? NO_BAND;
+
+export const CONFIDENCE = {
+  high: { label: "High confidence", badge: "border-emerald-500/40 text-emerald-300" },
+  medium: { label: "Medium confidence", badge: "border-sky-500/40 text-sky-300" },
+  low: { label: "Low confidence", badge: "border-amber-500/40 text-amber-300" },
+  none: { label: "No reading", badge: "border-white/15 text-slate-300" },
+};
+
+export const sentence = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : "");
+
+export function formatAge(minutes) {
+  if (!Number.isFinite(minutes)) return "Age not available";
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m}m old`;
+  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m old`;
+  return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h old`;
+}
+
+export const formatKm = (km) => (Number.isFinite(km) ? `${km} km` : "n/a");
+
+export function formatTime(iso) {
+  const date = new Date(iso ?? "");
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// The backend writes "Cricket Ground — Koramangala" into the name; show the area on its own line.
+export function splitName(ground) {
+  const locality = ground.locality || "";
+  const suffix = ` \u2014 ${locality}`;
+  if (locality && ground.ground.endsWith(suffix)) {
+    return { title: ground.ground.slice(0, -suffix.length), locality };
+  }
+  return { title: ground.ground, locality };
+}
+
+export const mapLink = (g) =>
+  g.details?.mapUrl || `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}`;
+
+export const directionsLink = (g) => `https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`;
+
+// Plain text for the team chat. Only says what the data says.
+export function shareText(g, heading) {
+  const { title, locality } = splitName(g);
+  const lines = [`${heading ? `${heading}: ` : ""}${title}${locality ? ` (${locality})` : ""}`];
+  if (g.usable && Number.isFinite(g.pm25)) lines.push(`PM2.5 ${g.pm25} µg/m³${g.category ? `, ${sentence(g.category)}` : ""}`);
+  if (Number.isFinite(g.fromYouKm)) lines.push(`${g.fromYouKm} km away`);
+  lines.push(mapLink(g));
+  return lines.join("\n");
+}
+
+const ACCESS = { yes: "Public", public: "Public", permissive: "Open to public", private: "Private", members: "Members", club: "Club", customers: "Customers" };
+const titleCase = (text) => text.replace(/[_;]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Badges come only from what OpenStreetMap has for the venue; nothing is guessed.
+export function venueBadges(details) {
+  if (!details) return ["OpenStreetMap cricket venue"];
+  const { venueType, tags = {} } = details;
+  const badges = [];
+  if (venueType && venueType !== "Cricket Ground") badges.push(venueType);
+  if (tags.surface) badges.push(titleCase(tags.surface));
+  if (ACCESS[tags.access]) badges.push(ACCESS[tags.access]);
+  if (tags.lit === "yes") badges.push("Floodlit");
+  if (tags.operator) badges.push(tags.operator);
+  return badges.length ? badges : ["OpenStreetMap cricket venue"];
+}
+
+// Adds display-only fields. Order and ranking stay exactly as the backend sent them.
+export function annotate(grounds, minutesSinceFetch) {
+  const usable = grounds.filter((g) => g.status === "ok" && Number.isFinite(g.pm25));
+  const tieKey = (g) => `${g.confidence}|${g.pm25}`;
+
+  return grounds.map((g) => {
+    const isUsable = usable.includes(g);
+    const tied = isUsable ? usable.filter((u) => tieKey(u) === tieKey(g)) : [];
+    return {
+      ...g,
+      usable: isUsable,
+      age: Number.isFinite(g.ageMinutes) ? g.ageMinutes + minutesSinceFetch : null,
+      tiedRank: tied.length > 1 ? Math.min(...tied.map((u) => u.rank)) : null,
+      sharesStation: isUsable && g.stationId != null && usable.some((u) => u !== g && u.stationId === g.stationId),
+    };
+  });
+}

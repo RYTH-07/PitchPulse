@@ -1,52 +1,69 @@
-import { Clock, MapPin, Radio } from "lucide-react";
-import { MagicCard } from "@/components/magicui/magic-card";
-import { ShineBorder } from "@/components/magicui/shine-border";
-import { Reading } from "@/components/Reading";
-import { formatAge, formatDateTime, getPm25Status, hasReading } from "@/lib/airQuality";
+import { ChevronDown } from "lucide-react";
+import { GroundActions } from "@/components/GroundActions";
+import { Facts, GroundNotes } from "@/components/Facts";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardFooter } from "@/components/ui/card";
+import { bandOf, CONFIDENCE, formatKm, sentence, splitName, venueBadges } from "@/lib/air";
 
-export function GroundCard({ ground, rank, sharedWith }) {
-  const found = hasReading(ground);
-  const status = getPm25Status(ground.reading?.pm25);
+export function GroundCard({ ground, fromLabel }) {
+  const { title, locality } = splitName(ground);
+  const band = bandOf(ground.category);
+  const confidence = CONFIDENCE[ground.confidence] ?? CONFIDENCE.none;
+  const where = ground.details?.address || ground.details?.locality || locality;
 
   return (
-    <MagicCard className="glass h-full rounded-2xl" gradientColor="#2ea86b" gradientOpacity={0.16}>
-      {rank === 1 && found && <ShineBorder shineColor={["#34d399", "#38bdf8"]} />}
-      <article className="p-5">
-        <span className="text-xs text-muted-foreground">#{rank}</span>
-        <h3 className="text-balance text-lg font-semibold leading-snug">{ground.ground}</h3>
-
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <p className="text-3xl font-bold">
-            {found ? <Reading value={ground.reading.pm25} /> : "—"}
-            {found && <span className="ml-1.5 text-xs font-normal text-muted-foreground">µg/m³</span>}
-          </p>
-          <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${status.badgeClass}`}>
-            {status.label}
-          </span>
+    <Card className="h-full">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-balance font-semibold leading-snug">{title}</h3>
+          {where && <p className="mt-0.5 text-pretty text-sm text-muted-foreground">{where}</p>}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {venueBadges(ground.details).map((label) => (
+              <Badge key={label} variant="outline" className="border-white/15 text-xs text-slate-300">{label}</Badge>
+            ))}
+          </div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">{status.advice}</p>
-
-        <div className="neu-inset mt-4 space-y-2 rounded-xl p-3 text-xs text-muted-foreground">
-          {ground.reading?.stationName && (
-            <p className="flex items-start gap-2">
-              <Radio className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-              {ground.reading.stationName}
-            </p>
-          )}
-          {Number.isFinite(ground.distanceKm) && (
-            <p className="flex items-center gap-2">
-              <MapPin className="h-3.5 w-3.5 shrink-0" />
-              Station is {ground.distanceKm} km away
-            </p>
-          )}
-          <p className={`flex items-center gap-2 ${ground.isStale ? "text-amber-300" : ""}`}>
-            <Clock className="h-3.5 w-3.5 shrink-0" />
-            {formatAge(ground.ageMinutes)} · {formatDateTime(ground.reading?.measuredAt)}
+        {ground.usable && (
+          <p className={`shrink-0 text-right text-3xl font-bold tabular-nums leading-none ${band.text}`}>
+            {ground.pm25}
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">µg/m³</span>
           </p>
-          {sharedWith.length > 0 && <p>Same station as {sharedWith.join(", ")}.</p>}
-          {!found && ground.reason && <p>{ground.reason}</p>}
-        </div>
-      </article>
-    </MagicCard>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {ground.usable ? (
+          <>
+            <Badge variant="secondary">{ground.tiedRank ? `Tied for #${ground.tiedRank}` : `#${ground.rank}`}</Badge>
+            <Badge className={band.badge}>{sentence(ground.category)}</Badge>
+            <Badge className={confidence.badge}>{confidence.label}</Badge>
+          </>
+        ) : (
+          <Badge className="border-white/15 text-slate-300">Not enough data</Badge>
+        )}
+      </div>
+
+      {!ground.usable && <p className="text-pretty text-sm text-muted-foreground">{ground.confidenceReason}</p>}
+      <GroundNotes ground={ground} />
+
+      {Number.isFinite(ground.fromYouKm) && (
+        <p className="text-sm tabular-nums text-muted-foreground">
+          {formatKm(ground.fromYouKm)} {fromLabel.toLowerCase()}
+        </p>
+      )}
+
+      <CardFooter className="space-y-3">
+        <details className="group text-sm">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-muted-foreground [&::-webkit-details-marker]:hidden">
+            Station details
+            <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="pt-2">
+            <Facts ground={ground} fromLabel={fromLabel} />
+          </div>
+        </details>
+        <GroundActions ground={ground} />
+      </CardFooter>
+    </Card>
   );
 }
