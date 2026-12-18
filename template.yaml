@@ -6,9 +6,12 @@ Globals:
   Function: { Runtime: python3.13, CodeUri: backend/, Timeout: 60, MemorySize: 256 }
 Resources:
   Table:
-    Type: AWS::Serverless::SimpleTable
+    Type: AWS::DynamoDB::Table
     Properties:
-      PrimaryKey: { Name: id, Type: String }
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
+      KeySchema: [{ AttributeName: id, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
   Ingest:
     Type: AWS::Serverless::Function
     Properties:
@@ -21,8 +24,8 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api_lambda.handler
-      Environment: { Variables: { TABLE_NAME: !Ref Table } }
-      Policies: [{ DynamoDBReadPolicy: { TableName: !Ref Table } }]
+      Environment: { Variables: { TABLE_NAME: !Ref Table, OPENAQ_API_KEY: !Ref OpenAqApiKey } }
+      Policies: [{ DynamoDBCrudPolicy: { TableName: !Ref Table } }]
       FunctionUrlConfig:
         AuthType: NONE
         Cors: { AllowOrigins: ["*"], AllowMethods: ["GET"] }

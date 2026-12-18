@@ -61,22 +61,62 @@ def _newest_reading(station, items, sensor_ids):
     }
 
 
-def fetch_readings(key, centre):
-    cutoff = datetime.now(timezone.utc) - timedelta(days=2)
+def _nearest(stations, grounds, per_ground=3, limit=20):
+    """Only the stations that could matter to some ground, to save API calls."""
+    from .rules import MAX_KM, distance_km
+    picks = []
+    for g in grounds:
+        near = []
+        for s in stations:
+            p = s.get("coordinates") or {}
+            try:
+                km = distance_km(g["lat"], g["lon"], p["latitude"], p["longitude"])
+            except (KeyError, TypeError):
+                continue
+            if km <= MAX_KM:
+                near.append((km, s["id"], s))
+        picks.append([s for _, _, s in sorted(near, key=lambda n: n[:2])[:per_ground]])
+    chosen = {}
+    for position in range(per_ground):  # every ground's closest station comes first
+        for p in picks:
+            if position < len(p):
+                chosen.setdefault(p[position]["id"], p[position])
+    return list(chosen.values())[:limit]
+
+
+def fetch_readings(key, centre, grounds=None, radius_m=25000, cached=None, notes=None):
+    cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+
+    def get(path):
+        return cached("openaq:" + path, 600, lambda: _get(path, key)) if cached else _get(path, key)
+
+    def usable(station):
+        try:
+            last = _time_or_none(station.get("datetimeLast"))
+            ids = {s["id"] for s in station.get("sensors") or [] if s["parameter"]["name"] == "pm25"}
+            return bool(ids and last and last >= cutoff)
+        except (KeyError, TypeError, AttributeError):
+            return False
+
+    found = get(f"/locations?coordinates={centre[0]},{centre[1]}&radius={radius_m}&parameters_id=2&limit=1000")
+    stations = [s for s in found if usable(s)]
+    if grounds is not None:
+        stations = _nearest(stations, grounds)
     readings = []
-    stations = _get(f"/locations?coordinates={centre[0]},{centre[1]}&radius=25000&limit=100", key)
     for station in stations:
         try:  # one broken station must not stop the rest
-            last = _time_or_none(station.get("datetimeLast"))
-            ids = {s["id"] for s in station.get("sensors") or []
-                   if s["parameter"]["name"] == "pm25"}
-            if not ids or not last or last < cutoff:
-                continue
-            items = _get(f"/locations/{station['id']}/latest", key)
-            reading = _newest_reading(station, items, ids)
+            ids = {s["id"] for s in station["sensors"] if s["parameter"]["name"] == "pm25"}
+            reading = _newest_reading(station, get(f"/locations/{station['id']}/latest"), ids)
             if reading:
                 readings.append(reading)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-            station_id = station.get("id") if isinstance(station, dict) else "unknown"
-            print(f"skipped station {station_id}: {error}")
+            print(f"skipped station {station.get('id')}: {error}")
+            limited = getattr(error, "code", None) == 429
+            if notes is not None:
+                note = ("OpenAQ's rate limit was reached, so some stations are missing. Try again in a minute."
+                        if limited else "Some stations could not be read.")
+                if note not in notes:
+                    notes.append(note)
+            if limited:
+                break
     return readings

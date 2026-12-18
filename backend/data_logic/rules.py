@@ -31,5 +31,5 @@ def judge(ground, readings, now):
 
 
 def rank(grounds, readings, now):
-    results = [judge(g, readings, now) for g in grounds]
+    results = [{**judge(g, readings, now), "fromYouKm": g.get("fromYouKm")} for g in grounds]
     return sorted(results, key=lambda x: (x["status"] != "ok", x["reading"]["pm25"] if x["reading"] else 0))

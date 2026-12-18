@@ -1,0 +1,39 @@
+"""One request: discover grounds, fetch nearby readings, compare."""
+from datetime import datetime, timezone
+
+from data_logic import cache, places
+from data_logic.comparison import compare
+from data_logic.openaq import fetch_readings
+from data_logic.rules import MAX_KM, rank
+
+MIN_RADIUS, MAX_RADIUS, DEFAULT_RADIUS = 1, 15, 5  # km; OpenAQ allows 25 km = 15 + MAX_KM
+
+
+def find(lat, lon, radius, key):
+    spot = f"{lat:.3f},{lon:.3f}"
+    notes, readings = [], []
+    try:
+        grounds = cache.cached(f"grounds:{spot}:{radius:g}", 86400, lambda: places.discover(lat, lon, radius))
+    except (OSError, ValueError) as error:
+        print(f"ground search failed, trying Nominatim: {error}")
+        grounds = places.fallback(lat, lon, radius)  # not cached, so a recovered Overpass is used next time
+        notes.append("The detailed ground map is busy, so this list may be incomplete.")
+    try:
+        place = cache.cached(f"place:{spot}", 604800, lambda: places.name_of(lat, lon))
+    except (OSError, ValueError):
+        place = ""
+    if grounds:
+        try:
+            readings = fetch_readings(key, (round(lat, 4), round(lon, 4)), grounds=grounds,
+                                      radius_m=int(min(25, radius + MAX_KM) * 1000), cached=cache.cached, notes=notes)
+        except (OSError, ValueError) as error:
+            print(f"OpenAQ unavailable: {error}")
+            notes.append("Air-quality data is unavailable right now. Try again in a few minutes.")
+    now = datetime.now(timezone.utc)
+    result = compare(rank(grounds, readings, now))
+    extras = {g["name"]: g for g in grounds}
+    for entry in result["grounds"]:
+        g = extras[entry["ground"]]
+        entry.update({k: g[k] for k in ("lat", "lon", "cricket", "private", "fromYouKm")})
+    result["warnings"] = notes + (result["warnings"] if grounds else [])
+    return {**result, "generatedAt": now.isoformat(), "place": place, "radiusKm": radius}
