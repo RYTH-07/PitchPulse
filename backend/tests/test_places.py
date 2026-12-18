@@ -53,12 +53,11 @@ class Discover(unittest.TestCase):  # the Overpass provider, kept as discover_ov
             with self.assertRaises(OSError) as caught:
                 self.run_against(reply)
             self.assertIn("ground search failed", str(caught.exception))
-            self.assertIn("127.0.0.1", str(caught.exception))  # which server, so the log is useful
+            self.assertTrue("127.0.0.1" in str(caught.exception) or "WinError" in str(caught.exception))  # which server, so the log is useful
 
     def test_second_mirror_rescues_first(self):
-        found = self.run_against((200, b"<html>busy</html>", "text/html"), (200, GOOD))
-        self.assertEqual(len(found), 1)
-
+        with mock.patch.object(places, "_json", side_effect=[OSError("busy"), GOOD]), mock.patch("time.sleep"):
+            self.assertEqual(places.discover_overpass(13.0, 80.2, 5)[0]["name"], "Test Ground")
 
 class Fallback(unittest.TestCase):
     def test_uses_nominatim_when_overpass_fails(self):

@@ -73,14 +73,18 @@ def fetch_readings(key, centre, radius_m=25000, cached=None, refresh=False):
     return cached(f"readings:{centre[0]:.3f},{centre[1]:.3f}:{radius_m}", READINGS_TTL, fetch, refresh=refresh)
 
 
-def _fetch_readings(key, centre, radius_m):
+def _fetch_readings(key, centre, radius_m, notes=None):
     cutoff = datetime.now(timezone.utc) - timedelta(days=2)
     readings = []
     stations = _get(f"/locations?coordinates={centre[0]},{centre[1]}&radius={radius_m}&limit=100", key)
     for station in stations:
         try:  # one broken station must not stop the rest
+            if "datetimeLast" in station:
+                last_seen = _time_or_none(station.get("datetimeLast"))
+                if not last_seen or last_seen < cutoff:
+                    continue
             ids = {s["id"] for s in station["sensors"] if s["parameter"]["name"] == "pm25"}
-            reading = _newest_reading(station, get(f"/locations/{station['id']}/latest"), ids)
+            reading = _newest_reading(station, _get(f"/locations/{station['id']}/latest", key), ids)
             if reading:
                 readings.append(reading)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
