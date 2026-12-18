@@ -1,20 +1,8 @@
 import json
 import math
 import os
-import time
 
-import service
-from data_logic import cache, places
-
-
-def _number(params, name, low, high, default=None):
-    try:
-        value = float(params.get(name, default))
-    except (TypeError, ValueError):
-        raise ValueError(f"{name} must be a number") from None
-    if not (math.isfinite(value) and low <= value <= high):
-        raise ValueError(f"{name} must be between {low} and {high}")
-    return value
+from service import DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS, find
 
 
 def _reply(status, body):
@@ -22,28 +10,19 @@ def _reply(status, body):
 
 
 def handler(event, context):
-    params = event.get("queryStringParameters") or {}
+    """GET ?lat=..&lon=..&radius=..[&refresh=1]. refresh=1 skips the cache and fetches live."""
+    params = (event or {}).get("queryStringParameters") or {}
     try:
-        if "q" in params:
-            text = params["q"].strip().lower()
-            if not 2 <= len(text) <= 100:
-                return _reply(400, {"error": "Enter 2 to 100 characters."})
-            return _reply(200, {"places": cache.cached(f"search:{text}", 604800, lambda: places.search(text))})
-        try:
-            lat = round(_number(params, "lat", -90, 90), 3)
-            lon = round(_number(params, "lon", -180, 180), 3)
-            radius = _number(params, "radius", service.MIN_RADIUS, service.MAX_RADIUS, service.DEFAULT_RADIUS)
-        except ValueError as error:
-            return _reply(400, {"error": str(error)})
-        body = service.find(lat, lon, radius, os.environ["OPENAQ_API_KEY"])
-        remember(lat, lon, radius)
-        return _reply(200, body)
-    except (OSError, ValueError) as error:
-        print(f"upstream failure: {error}")
-        return _reply(502, {"error": "The map service is busy or unreachable. Try again in a minute."})
-
-
-def remember(lat, lon, radius):
-    """Keep the last few searched areas for the scheduled refresh."""
-    areas = [a for a in (cache.get("recent")[0] or []) if a[:3] != [lat, lon, radius]]
-    cache.put("recent", [[lat, lon, radius, int(time.time())]] + areas[:2])
+        lat, lon = float(params["lat"]), float(params["lon"])
+        radius = float(params.get("radius") or DEFAULT_RADIUS)
+    except (KeyError, TypeError, ValueError):
+        return _reply(400, {"error": "lat and lon are required numbers."})
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return _reply(400, {"error": "lat or lon is out of range."})
+    radius = min(max(radius, MIN_RADIUS), MAX_RADIUS)
+    refresh = str(params.get("refresh", "")).lower() in ("1", "true", "yes")
+    try:
+        return _reply(200, find(lat, lon, radius, os.environ["OPENAQ_API_KEY"], refresh=refresh))
+    except Exception as error:
+        print(f"request failed: {error}")
+        return _reply(502, {"error": "Grounds or air-quality data could not be fetched. Try again shortly."})

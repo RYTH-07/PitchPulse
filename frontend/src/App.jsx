@@ -1,74 +1,125 @@
+import { useMemo, useState } from "react";
 import { MotionConfig } from "motion/react";
+import { TriangleAlert } from "lucide-react";
 import { BlurFade } from "@/components/magicui/blur-fade";
+import { BottomBar } from "@/components/BottomBar";
+import { Comparison } from "@/components/Comparison";
 import { GroundCard } from "@/components/GroundCard";
-import { Hero } from "@/components/Hero";
 import { Navbar } from "@/components/Navbar";
-import { OverviewCards } from "@/components/OverviewCards";
-import { Pm25Chart } from "@/components/Pm25Chart";
-import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
-import { StationMap } from "@/components/StationMap";
-import { Ticker } from "@/components/Ticker";
-import { useReadings } from "@/hooks/useReadings";
-import { hasReading, prepareGrounds, STALE_AFTER_MINUTES } from "@/lib/airQuality";
+import { RADII, SearchPanel } from "@/components/SearchPanel";
+import { EmptyState, ErrorState, LoadingState, WaitingState } from "@/components/StateViews";
+import { Verdict } from "@/components/Verdict";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useGrounds } from "@/hooks/useGrounds";
+import { useLightMotion } from "@/hooks/useLightMotion";
+import { useNow } from "@/hooks/useNow";
+import { usePlaceSearch } from "@/hooks/usePlaceSearch";
+import { useSpot } from "@/hooks/useSpot";
+import { annotate, formatTime } from "@/lib/air";
+
+const FIRST_CARDS = 6;
+const Plain = ({ children }) => children; // phones skip the blur-in animation
 
 export default function App() {
-  const { data, error, loading, refresh, isSample } = useReadings();
-  const grounds = prepareGrounds(data?.grounds);
-  const hasStale = grounds.some((g) => g.isStale);
-  const best = grounds[0];
+  const { spot, locating, notice, askFirst, locate, choose } = useSpot();
+  const light = useLightMotion();
+  const Fade = light ? Plain : BlurFade;
+  const [radius, setRadius] = useState(5);
+  const [showAll, setShowAll] = useState(false);
+  const search = usePlaceSearch();
+  const { data, loading, error, fetchedAt, fromCache, reload } = useGrounds(spot, radius);
+  const now = useNow();
 
-  const tiedWith = hasReading(best)
-    ? grounds.slice(1).filter((g) => g.reading?.pm25 === best.reading.pm25).map((g) => g.ground)
-    : [];
+  const grounds = useMemo(
+    () => annotate(data?.grounds ?? [], Math.max(0, Math.floor((now - fetchedAt) / 60000))),
+    [data, now, fetchedAt]
+  );
+  const best = data?.recommended ? grounds.find((g) => g.ground === data.recommended) : null;
+  const hasStale = grounds.some((g) => g.usable && g.isStale);
+  const wider = RADII.find((km) => km > radius);
+  const fromLabel = spot?.mine ? "From you" : "From search point";
+  const shown = showAll ? grounds : grounds.slice(0, FIRST_CARDS);
 
-  const sharingStation = (ground) =>
-    grounds
-      .filter((g) => g !== ground && g.reading?.stationId && g.reading.stationId === ground.reading?.stationId)
-      .map((g) => g.ground);
+  const placeLine = spot && `${spot.mine ? "Near you" : "Near"}: ${data?.place || spot.label || `${spot.lat}, ${spot.lon}`}`;
+  const refresh = spot ? reload : locate;
 
   return (
     <MotionConfig reducedMotion="user">
-      <Navbar isSample={isSample} loading={loading} onRefresh={refresh} />
+      <div className="overflow-x-clip">
+        <Navbar loading={loading || locating} onRefresh={refresh} />
 
-      <main id="overview" className="mx-auto max-w-6xl scroll-mt-20 space-y-6 px-4 pt-5 pb-28 sm:px-6 md:pb-10">
-        <h1 className="sr-only">Pitch Pulse: cricket ground air quality</h1>
+        <main className="mx-auto max-w-5xl space-y-4 px-4 py-4 pb-28 sm:px-6 md:space-y-6 md:py-6">
+          <Fade>
+            <SearchPanel
+              placeLine={placeLine}
+              radius={radius}
+              onRadius={setRadius}
+              locating={locating}
+              onLocate={locate}
+              search={search}
+              onChoose={choose}
+            />
+          </Fade>
 
-        {error && <ErrorState message={error} />}
-        {loading && !data && <LoadingState />}
-        {data && grounds.length === 0 && <EmptyState />}
+          {!spot && !locating && !notice && askFirst && (
+            <WaitingState message="PitchPulse uses your location once to find cricket grounds near you, and does not store it. Tap “Use my location”, or search for an area above." />
+          )}
+          {!spot && locating && <WaitingState message="Waiting for your location. Allow access, or search for an area above." />}
+          {!spot && !locating && notice && <WaitingState message={notice} />}
 
-        {grounds.length > 0 && (
-          <>
-            {hasStale && (
-              <p className="rounded-xl border border-amber-700/50 bg-amber-950/50 p-4 text-sm text-amber-200">
-                Some readings are over {STALE_AFTER_MINUTES / 60} hours old. Don't rely on them for current conditions.
-              </p>
-            )}
+          {data && fromCache && (
+            <p role="status" className="text-xs text-muted-foreground">
+              Showing your last saved result from {formatTime(new Date(fetchedAt).toISOString())}
+              {loading ? ". Updating…" : "."}
+            </p>
+          )}
 
-            <BlurFade>
-              <Hero ground={best} tiedWith={tiedWith} />
-            </BlurFade>
-            <Ticker grounds={grounds} />
-            <BlurFade delay={0.1}>
-              <OverviewCards grounds={grounds} generatedAt={data.generatedAt} />
-            </BlurFade>
+          {error && <ErrorState message={error} hasData={Boolean(data)} loading={loading} onRetry={reload} />}
+          {loading && !data && <LoadingState />}
 
-            <section id="grounds" className="scroll-mt-20 space-y-4">
-              <h2 className="text-lg font-semibold">Ground comparison</h2>
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {grounds.map((g, index) => (
-                  <BlurFade key={g.ground} inView delay={index * 0.08} className="h-full">
-                    <GroundCard ground={g} rank={index + 1} sharedWith={sharingStation(g)} />
-                  </BlurFade>
-                ))}
-              </div>
-            </section>
+          {data && grounds.length === 0 && <EmptyState radius={radius} wider={wider} onWiden={setRadius} />}
 
-            <Pm25Chart grounds={grounds} />
-            <StationMap grounds={grounds} />
-          </>
-        )}
-      </main>
+          {data && grounds.length > 0 && (
+            <>
+              {hasStale && best && (
+                <Alert variant="warning">
+                  <TriangleAlert />
+                  <AlertDescription>Some readings are stale. Check each ground's age before you decide.</AlertDescription>
+                </Alert>
+              )}
+
+              <Fade delay={0.05}>
+                <Verdict data={data} best={best} fromLabel={fromLabel} />
+              </Fade>
+
+              <Comparison grounds={grounds} />
+
+              <section id="grounds" className="scroll-mt-20 space-y-3">
+                <h2 className="text-lg font-semibold">All grounds ({grounds.length})</h2>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {shown.map((ground) => (
+                    <GroundCard key={ground.ground} ground={ground} fromLabel={fromLabel} />
+                  ))}
+                </div>
+                {grounds.length > FIRST_CARDS && !showAll && (
+                  <Button variant="outline" onClick={() => setShowAll(true)} className="h-11 w-full">
+                    Show all {grounds.length} grounds
+                  </Button>
+                )}
+              </section>
+
+              <footer className="space-y-2 border-t border-white/10 pt-4 text-xs text-muted-foreground">
+                <p className="text-pretty">
+                  Checked at {formatTime(data.generatedAt)}. A low reading at a station does not mean the air at a ground is safe.
+                </p>
+                <p className="text-pretty">Grounds and places © OpenStreetMap contributors. Readings from OpenAQ.</p>
+              </footer>
+            </>
+          )}
+        </main>
+        <BottomBar loading={loading} locating={locating} onLocate={locate} onRefresh={refresh} />
+      </div>
     </MotionConfig>
   );
 }

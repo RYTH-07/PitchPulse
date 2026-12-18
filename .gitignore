@@ -7,3 +7,7 @@ dist/
 __pycache__/
 samconfig.toml
 frontend/public/results.json
+
+.env.local
+
+.env.local

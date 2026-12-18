@@ -1,32 +1,59 @@
-import { AlertCircle, Inbox } from "lucide-react";
+import { Inbox, TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function LoadingState() {
   return (
-    <div className="space-y-4" aria-label="Loading readings">
-      <div className="h-48 animate-pulse rounded-2xl glass" />
-      <div className="grid gap-4 md:grid-cols-3">
+    <div className="space-y-4" role="status" aria-label="Finding grounds and reading nearby stations">
+      <Skeleton className="h-72" />
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {[1, 2, 3].map((n) => (
-          <div key={n} className="h-40 animate-pulse rounded-xl glass" />
+          <Skeleton key={n} className="h-64" />
         ))}
       </div>
     </div>
   );
 }
 
-export function ErrorState({ message }) {
+export function ErrorState({ message, hasData, loading, onRetry }) {
   return (
-    <div role="alert" className="flex gap-3 rounded-xl border border-rose-700/50 bg-rose-950/50 p-4 text-sm text-rose-200">
-      <AlertCircle className="h-4 w-4 shrink-0" />
-      <p>{message}</p>
-    </div>
+    <Alert variant="destructive">
+      <TriangleAlert />
+      <div className="min-w-0 space-y-3">
+        <div>
+          <AlertTitle>Could not load readings</AlertTitle>
+          <AlertDescription className="break-words">
+            {message} {hasData && "Showing the last readings that loaded."}
+          </AlertDescription>
+        </div>
+        <Button variant="outline" onClick={onRetry} disabled={loading} className="h-11 px-5">
+          Retry
+        </Button>
+      </div>
+    </Alert>
   );
 }
 
-export function EmptyState() {
+export function WaitingState({ message }) {
   return (
-    <div className="flex flex-col items-center gap-3 glass rounded-2xl p-10 text-center text-sm text-muted-foreground">
-      <Inbox className="h-6 w-6" />
-      <p>No ground readings were returned. Check the data source and refresh.</p>
-    </div>
+    <Alert>
+      <Inbox />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  );
+}
+
+export function EmptyState({ radius, wider, onWiden }) {
+  return (
+    <Card className="items-start">
+      <p className="text-pretty">No cricket or sports grounds are mapped within {radius} km.</p>
+      {wider && (
+        <Button variant="outline" onClick={() => onWiden(wider)} className="h-11 px-4">
+          Widen search to {wider} km
+        </Button>
+      )}
+    </Card>
   );
 }

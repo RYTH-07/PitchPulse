@@ -61,48 +61,22 @@ def _newest_reading(station, items, sensor_ids):
     }
 
 
-def _nearest(stations, grounds, per_ground=3, limit=20):
-    """Only the stations that could matter to some ground, to save API calls."""
-    from .rules import MAX_KM, distance_km
-    picks = []
-    for g in grounds:
-        near = []
-        for s in stations:
-            p = s.get("coordinates") or {}
-            try:
-                km = distance_km(g["lat"], g["lon"], p["latitude"], p["longitude"])
-            except (KeyError, TypeError):
-                continue
-            if km <= MAX_KM:
-                near.append((km, s["id"], s))
-        picks.append([s for _, _, s in sorted(near, key=lambda n: n[:2])[:per_ground]])
-    chosen = {}
-    for position in range(per_ground):  # every ground's closest station comes first
-        for p in picks:
-            if position < len(p):
-                chosen.setdefault(p[position]["id"], p[position])
-    return list(chosen.values())[:limit]
+READINGS_TTL = 30 * 60  # seconds
 
 
-def fetch_readings(key, centre, grounds=None, radius_m=25000, cached=None, notes=None):
-    cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+def fetch_readings(key, centre, radius_m=25000, cached=None, refresh=False):
+    """Newest PM2.5 reading per station near centre. `cached` (see cache.cached) keeps the list for 30 minutes."""
+    def fetch():
+        return _fetch_readings(key, centre, radius_m)
+    if cached is None:
+        return fetch()
+    return cached(f"readings:{centre[0]:.3f},{centre[1]:.3f}:{radius_m}", READINGS_TTL, fetch, refresh=refresh)
 
-    def get(path):
-        return cached("openaq:" + path, 600, lambda: _get(path, key)) if cached else _get(path, key)
 
-    def usable(station):
-        try:
-            last = _time_or_none(station.get("datetimeLast"))
-            ids = {s["id"] for s in station.get("sensors") or [] if s["parameter"]["name"] == "pm25"}
-            return bool(ids and last and last >= cutoff)
-        except (KeyError, TypeError, AttributeError):
-            return False
-
-    found = get(f"/locations?coordinates={centre[0]},{centre[1]}&radius={radius_m}&parameters_id=2&limit=1000")
-    stations = [s for s in found if usable(s)]
-    if grounds is not None:
-        stations = _nearest(stations, grounds)
+def _fetch_readings(key, centre, radius_m):
+    cutoff = datetime.now(timezone.utc) - timedelta(days=2)
     readings = []
+    stations = _get(f"/locations?coordinates={centre[0]},{centre[1]}&radius={radius_m}&limit=100", key)
     for station in stations:
         try:  # one broken station must not stop the rest
             ids = {s["id"] for s in station["sensors"] if s["parameter"]["name"] == "pm25"}

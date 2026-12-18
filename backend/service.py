@@ -9,11 +9,13 @@ from data_logic.rules import MAX_KM, rank
 MIN_RADIUS, MAX_RADIUS, DEFAULT_RADIUS = 1, 15, 5  # km; OpenAQ allows 25 km = 15 + MAX_KM
 
 
-def find(lat, lon, radius, key):
+def find(lat, lon, radius, key, refresh=False):
+    """refresh=True skips the stored copies and asks OpenStreetMap and OpenAQ live (results are stored again)."""
     spot = f"{lat:.3f},{lon:.3f}"
     notes, readings = [], []
     try:
-        grounds = cache.cached(f"grounds:{spot}:{radius:g}", 86400, lambda: places.discover(lat, lon, radius))
+        grounds = cache.cached(f"grounds:{spot}:{radius:g}", 86400, lambda: places.discover(lat, lon, radius),
+                               refresh=refresh)
     except (OSError, ValueError) as error:
         print(f"ground search failed, trying Nominatim: {error}")
         grounds = places.fallback(lat, lon, radius)  # not cached, so a recovered Overpass is used next time
@@ -24,8 +26,9 @@ def find(lat, lon, radius, key):
         place = ""
     if grounds:
         try:
-            readings = fetch_readings(key, (round(lat, 4), round(lon, 4)), grounds=grounds,
-                                      radius_m=int(min(25, radius + MAX_KM) * 1000), cached=cache.cached, notes=notes)
+            readings = fetch_readings(key, (round(lat, 4), round(lon, 4)),
+                                      radius_m=int(min(25, radius + MAX_KM) * 1000), cached=cache.cached,
+                                      refresh=refresh)
         except (OSError, ValueError) as error:
             print(f"OpenAQ unavailable: {error}")
             notes.append("Air-quality data is unavailable right now. Try again in a few minutes.")
@@ -34,6 +37,6 @@ def find(lat, lon, radius, key):
     extras = {g["name"]: g for g in grounds}
     for entry in result["grounds"]:
         g = extras[entry["ground"]]
-        entry.update({k: g[k] for k in ("lat", "lon", "cricket", "private", "fromYouKm")})
+        entry.update({k: g[k] for k in ("id", "lat", "lon", "locality", "details", "cricket", "private", "fromYouKm") if k in g})
     result["warnings"] = notes + (result["warnings"] if grounds else [])
-    return {**result, "generatedAt": now.isoformat(), "place": place, "radiusKm": radius}
+    return {**result, "generatedAt": now.isoformat(), "place": place, "radiusKm": radius, "refreshed": refresh}

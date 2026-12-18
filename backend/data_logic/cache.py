@@ -1,48 +1,50 @@
-"""Small cache: DynamoDB when TABLE_NAME is set, memory otherwise. Failures never break a request."""
+"""Small read-through cache: DynamoDB on AWS (TABLE_NAME set), plain memory otherwise."""
 import json
 import os
 import time
 
-_memory = {}
+_memory = {}  # key -> (expires_at, json text); also the fallback when DynamoDB is unreachable
 
 
 def _table():
-    import boto3
-    return boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
+    name = os.environ.get("TABLE_NAME")
+    if not name:
+        return None
+    import boto3  # only the deployed Lambda needs it
+    return boto3.resource("dynamodb").Table(name)
 
 
-def get(key):
-    """Return (value, age_seconds), or (None, None)."""
+def _read(key):
     try:
-        item = _table().get_item(Key={"id": key}).get("Item") if os.environ.get("TABLE_NAME") else _memory.get(key)
+        table = _table()
+        item = table.get_item(Key={"id": key}).get("Item") if table else None
         if item:
-            return json.loads(item["value"]), time.time() - int(item["savedAt"])
-    except Exception as error:
-        print(f"cache read failed: {error}")
-    return None, None
+            return float(item["expiresAt"]), item["value"]
+    except Exception as error:  # a broken cache must never break the request
+        print(f"cache read failed for {key}: {error}")
+    return _memory.get(key)
 
 
-def put(key, value, keep=86400):
-    item = {"id": key, "value": json.dumps(value), "savedAt": int(time.time()), "expiresAt": int(time.time()) + keep}
+def _write(key, text, expires_at):
+    _memory[key] = (expires_at, text)
     try:
-        if os.environ.get("TABLE_NAME"):
-            _table().put_item(Item=item)
-        else:
-            _memory[key] = item
+        table = _table()
+        if table:
+            table.put_item(Item={"id": key, "value": text, "expiresAt": int(expires_at)})
     except Exception as error:
-        print(f"cache write failed: {error}")
+        print(f"cache write failed for {key}: {error}")
 
 
-def cached(key, ttl, load):
-    """Fresh cache, else load(); if loading fails, fall back to an older copy."""
-    value, age = get(key)
-    if value is not None and age < ttl:
-        return value
-    try:
-        fresh = load()
-    except (OSError, ValueError):
-        if value is not None:
-            return value
-        raise
-    put(key, fresh)
-    return fresh
+def cached(key, ttl_seconds, fetch, refresh=False):
+    """Return a fresh-enough stored value, else call fetch() and store it.
+
+    refresh=True skips the stored value, fetches live, and still stores the result so the
+    next normal load gets the newest data.
+    """
+    if not refresh:
+        hit = _read(key)
+        if hit and hit[0] > time.time():
+            return json.loads(hit[1])
+    value = fetch()
+    _write(key, json.dumps(value), time.time() + ttl_seconds)
+    return value
