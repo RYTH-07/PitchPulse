@@ -27,8 +27,8 @@ export function Navbar({ loading, onRefresh }) {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Badge className={IS_LIVE ? "text-emerald-300" : "text-amber-300"}>{IS_LIVE ? "Live API" : "Local backend"}</Badge>
-          <Button variant="outline" onClick={onRefresh} disabled={loading} aria-label="Refresh readings" className="size-11 p-0 max-md:hidden">
+          <Badge className={`max-sm:hidden ${IS_LIVE ? "text-emerald-300" : "text-amber-300"}`}>{IS_LIVE ? "Live API" : "Local backend"}</Badge>
+          <Button variant="outline" onClick={onRefresh} disabled={loading} aria-label="Refresh readings" className="size-11 p-0">
             <RefreshCw className={loading ? "animate-spin" : ""} />
           </Button>
         </div>

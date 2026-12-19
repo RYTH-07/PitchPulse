@@ -10,18 +10,22 @@ export function GroundCard({ ground, fromLabel }) {
   const band = bandOf(ground.category);
   const confidence = CONFIDENCE[ground.confidence] ?? CONFIDENCE.none;
   const where = ground.details?.address || ground.details?.locality || locality;
+  const heading = /^cricket ground$/i.test(title) && locality ? `${title}, ${locality}` : title;
+  const badges = venueBadges(ground.details);
 
   return (
     <Card className="h-full">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-balance font-semibold leading-snug">{title}</h3>
-          {where && <p className="mt-0.5 text-pretty text-sm text-muted-foreground">{where}</p>}
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {venueBadges(ground.details).map((label) => (
-              <Badge key={label} variant="outline" className="border-white/15 text-xs text-slate-300">{label}</Badge>
-            ))}
-          </div>
+          <h3 className="text-balance font-semibold leading-snug">{heading}</h3>
+          {where && <p className="mt-0.5 line-clamp-2 text-pretty text-sm text-muted-foreground">{where}</p>}
+          {badges.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {badges.map((label) => (
+                <Badge key={label} variant="outline" className="border-white/15 text-xs text-slate-300">{label}</Badge>
+              ))}
+            </div>
+          )}
         </div>
         {ground.usable && (
           <p className={`shrink-0 text-right text-3xl font-bold tabular-nums leading-none ${band.text}`}>

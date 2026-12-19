@@ -45,8 +45,14 @@ export function splitName(ground) {
   return { title: ground.ground, locality };
 }
 
-export const mapLink = (g) =>
-  g.details?.mapUrl || `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}`;
+export const BAND_COLOR = {
+  good: "#34d399", moderate: "#facc15", "unhealthy for sensitive groups": "#fb923c",
+  unhealthy: "#f87171", "very unhealthy": "#e879f9", hazardous: "#fb7185",
+};
+export const bandColor = (category) => BAND_COLOR[category] ?? "#64748b";
+
+// A plain link that opens in whatever maps app the teammate has (used in shared messages)
+export const placeLink = (g) => `https://www.google.com/maps/search/?api=1&query=${g.lat},${g.lon}`;
 
 export const directionsLink = (g) => `https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`;
 
@@ -56,16 +62,16 @@ export function shareText(g, heading) {
   const lines = [`${heading ? `${heading}: ` : ""}${title}${locality ? ` (${locality})` : ""}`];
   if (g.usable && Number.isFinite(g.pm25)) lines.push(`PM2.5 ${g.pm25} µg/m³${g.category ? `, ${sentence(g.category)}` : ""}`);
   if (Number.isFinite(g.fromYouKm)) lines.push(`${g.fromYouKm} km away`);
-  lines.push(mapLink(g));
+  lines.push(placeLink(g));
   return lines.join("\n");
 }
 
 const ACCESS = { yes: "Public", public: "Public", permissive: "Open to public", private: "Private", members: "Members", club: "Club", customers: "Customers" };
 const titleCase = (text) => text.replace(/[_;]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-// Badges come only from what OpenStreetMap has for the venue; nothing is guessed.
+// Badges come only from what the place data says about the venue; nothing is guessed.
 export function venueBadges(details) {
-  if (!details) return ["OpenStreetMap cricket venue"];
+  if (!details) return [];
   const { venueType, tags = {} } = details;
   const badges = [];
   if (venueType && venueType !== "Cricket Ground") badges.push(venueType);
@@ -73,7 +79,7 @@ export function venueBadges(details) {
   if (ACCESS[tags.access]) badges.push(ACCESS[tags.access]);
   if (tags.lit === "yes") badges.push("Floodlit");
   if (tags.operator) badges.push(tags.operator);
-  return badges.length ? badges : ["OpenStreetMap cricket venue"];
+  return badges;
 }
 
 // Adds display-only fields. Order and ranking stay exactly as the backend sent them.

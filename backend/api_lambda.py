@@ -1,7 +1,7 @@
-import json
-import math
+﻿import json
 import os
 
+from data_logic import cache, places
 from service import DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS, find
 
 
@@ -10,8 +10,20 @@ def _reply(status, body):
 
 
 def handler(event, context):
-    """GET ?lat=..&lon=..&radius=..[&refresh=1]. refresh=1 skips the cache and fetches live."""
+    """GET ?q=.. for place lookup, or ?lat=..&lon=..&radius=..[&refresh=1] for grounds."""
     params = (event or {}).get("queryStringParameters") or {}
+
+    q = (params.get("q") or "").strip()
+    if q:
+        if len(q) < 2:
+            return _reply(400, {"error": "Query must be at least 2 characters."})
+        try:
+            matches = cache.cached(f"search:{q.lower()}", 604800, lambda: places.search(q))
+            return _reply(200, {"places": matches})
+        except Exception as error:
+            print(f"place search failed: {error}")
+            return _reply(502, {"error": "Could not search places right now. Try again shortly."})
+
     try:
         lat, lon = float(params["lat"]), float(params["lon"])
         radius = float(params.get("radius") or DEFAULT_RADIUS)

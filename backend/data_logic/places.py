@@ -72,6 +72,7 @@ def discover(lat, lon, radius_km):
             QueryText="cricket ground",
             BiasPosition=[lon, lat],  # AWS geo-places expects [lon, lat]
             MaxResults=AWS_MAX_RESULTS,
+            IntendedUse="Storage",  # results are cached for 24 hours, which SingleUse does not allow
         )
     except _aws_errors() as error:
         raise UpstreamError(f"Amazon Location search failed: {error}") from error
@@ -95,8 +96,6 @@ def discover(lat, lon, radius_km):
                     "address": _clean(address.get("Label")),
                     "venueType": "Cricket Ground",
                     "tags": {},
-                    "mapUrl": f"https://www.openstreetmap.org/?mlat={place_lat}&mlon={place_lon}"
-                              f"#map=17/{place_lat}/{place_lon}",
                 },
             })
         except (KeyError, TypeError, ValueError, AttributeError):

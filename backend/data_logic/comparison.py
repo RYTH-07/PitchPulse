@@ -1,16 +1,18 @@
 """Comparison Module: turns judge()/rank() results into the final recommendation."""
 
 # Settings. Change a number here and the whole module follows.
-STALE_AFTER_MIN = 60     # a reading older than this is flagged as stale
+STALE_AFTER_MIN = 120    # a reading older than this is flagged as stale (PM2.5 moves slowly within 2 hours)
 CLOSE_CALL_PERCENT = 10  # PM2.5 values within this % of each other are a "close call"
-NEAR_KM = 2              # a station this close counts as "near the ground"
-MID_KM = 5               # beyond NEAR_KM but within this counts as "moderately far"
-FRESH_MIN = 30           # a reading this new counts as "very fresh"
+NEAR_KM = 3              # a station this close counts as "near the ground"
+MID_KM = 6               # beyond NEAR_KM but within this counts as "moderately far"
+FRESH_MIN = 120          # inside the stale window a reading counts as fresh: distance decides confidence
+CLEANER_BY_PERCENT = 10  # a less reliable ground is worth mentioning when it is at least this % cleaner
 ON_SITE_KM = 0.2         # a station this close is treated as being at the ground
 RECHECK_MIN = 60         # when readings are unreliable, suggest checking again after this long
 
-# Lower number = more trustworthy. Used for sorting.
-CONFIDENCE_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}
+# Lower number = more trustworthy. High and medium share a tier, so they compete on PM2.5 alone;
+# low-confidence readings can never outrank a reliable one (picking the lowest of noisy numbers favours errors).
+CONFIDENCE_ORDER = {"high": 0, "medium": 0, "low": 1, "none": 2}
 
 # (upper limit in PM2.5, label). First band the value fits into wins.
 # Approximation of common PM2.5 categories; confirm with the team.
@@ -88,6 +90,8 @@ def build_entry(result):
         "confidenceReason": confidence_reason(result, confidence),
         "category": pm25_label(reading["pm25"]) if reading else None,
         "stationId": reading.get("stationId"),
+        "stationLat": reading.get("lat"),
+        "stationLon": reading.get("lon"),
         "onSite": bool(reading) and result["distanceKm"] <= ON_SITE_KM,
         "fromYouKm": result.get("fromYouKm"),
         "explanation": explain(result, confidence),
@@ -119,6 +123,17 @@ def make_advice(best):
     return text
 
 
+def verdict_for(best):
+    """go / caution / avoid / unknown, from the recommended entry."""
+    if best is None:
+        return "unknown"
+    if best["pm25"] > PM25_BANDS[2][0]:
+        return "avoid"
+    if best["pm25"] > PM25_BANDS[1][0] or best["isStale"]:
+        return "caution"
+    return "go"
+
+
 def compare(results):
     """Take the list from rank()/judge() and return the final recommendation."""
     entries = [build_entry(r) for r in results]
@@ -146,6 +161,10 @@ def compare(results):
     if not usable:
         return {
             "recommended": None,
+            "verdict": "unknown",
+            "cleanerButLessCertain": None,
+            "staleAfterMin": STALE_AFTER_MIN,
+            "scale": "US EPA PM2.5 categories",
             "overallStatus": "not_enough_data",
             "summary": "Not enough fresh data to recommend a ground right now.",
             "advice": make_advice(None),
@@ -156,11 +175,12 @@ def compare(results):
     best = usable[0]
     overall = "ok"
     shares = lambda a, b: a["stationId"] is not None and a["stationId"] == b["stationId"]
-    best["why"] = f"Ranked first: {best['confidence']} confidence and the lowest PM2.5 at that level."
+    tier = lambda e: CONFIDENCE_ORDER[e["confidence"]]
+    best["why"] = "Ranked first: the lowest PM2.5 among the readings we can rely on."
     for e in usable[1:]:
         if shares(e, best):
             e["why"] = f"Uses the same station as {best['ground']}, so air data cannot separate them."
-        elif e["confidence"] != best["confidence"]:
+        elif tier(e) != tier(best):
             e["why"] = f"Ranked below {best['ground']} because its reading is less reliable."
         elif e["pm25"] == best["pm25"]:
             e["why"] = f"Same PM2.5 as {best['ground']}, but farther from your location."
@@ -170,7 +190,7 @@ def compare(results):
     if len(usable) >= 2:
         second = usable[1]
         gap = abs(second["pm25"] - best["pm25"])
-        same_tier = second["confidence"] == best["confidence"]
+        same_tier = tier(second) == tier(best)
         if same_tier and gap <= best["pm25"] * CLOSE_CALL_PERCENT / 100:
             overall = "close_call"
             if shares(best, second):
@@ -181,15 +201,20 @@ def compare(results):
                                 f"({best['pm25']} vs {second['pm25']} PM2.5).")
 
     # "The hard part": a ground looks cleaner but its reading is less reliable.
-    cleaner = [e for e in usable[1:] if e["pm25"] < best["pm25"] and e["confidence"] != best["confidence"]]
+    cleaner = [e for e in usable[1:] if tier(e) != tier(best) and e["pm25"] <= best["pm25"] * (100 - CLEANER_BY_PERCENT) / 100]
+    cleaner_name = None
     if cleaner:
         e = min(cleaner, key=lambda x: x["pm25"])
+        cleaner_name = e["ground"]
         warnings.append(f"{e['ground']} shows a lower PM2.5 ({e['pm25']} vs {best['pm25']}) "
                         f"but its reading is less reliable, so {best['ground']} is ranked first.")
 
     reliable = best["confidence"] != "low"
     if reliable:
         summary = f"{best['ground']} is the best-supported choice for practice."
+        if verdict_for(best) == "avoid":
+            summary = (f"Not a good time to practise: even the most reliable reading, at {best['ground']}, "
+                       f"is {pm25_label(best['pm25'])}.")
     else:
         overall = "not_enough_data"
         summary = "No recommendation: every available reading is distant or old."
@@ -197,6 +222,10 @@ def compare(results):
         warnings.append(f"Even the best option, {best['ground']}, has a low-confidence reading.")
     return {
         "recommended": best["ground"] if reliable else None,
+        "verdict": verdict_for(best) if reliable else "unknown",
+        "cleanerButLessCertain": cleaner_name if reliable else None,
+        "staleAfterMin": STALE_AFTER_MIN,
+        "scale": "US EPA PM2.5 categories",
         "overallStatus": overall,
         "summary": summary,
         "advice": make_advice(best),

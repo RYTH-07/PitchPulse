@@ -10,16 +10,17 @@ MIN_RADIUS, MAX_RADIUS, DEFAULT_RADIUS = 1, 15, 5  # km; OpenAQ allows 25 km = 1
 
 
 def find(lat, lon, radius, key, refresh=False):
-    """refresh=True skips the stored copies and asks OpenStreetMap and OpenAQ live (results are stored again)."""
+    """refresh=True skips the stored copies and asks Amazon Location and OpenAQ live (results are stored again)."""
     spot = f"{lat:.3f},{lon:.3f}"
-    notes, readings = [], []
+    notes, readings, source = [], [], "aws"
     try:
         grounds = cache.cached(f"grounds:{spot}:{radius:g}", 86400, lambda: places.discover(lat, lon, radius),
                                refresh=refresh)
     except (OSError, ValueError) as error:
         print(f"ground search failed, trying Nominatim: {error}")
-        grounds = places.fallback(lat, lon, radius)  # not cached, so a recovered Overpass is used next time
-        notes.append("The detailed ground map is busy, so this list may be incomplete.")
+        grounds = places.fallback(lat, lon, radius)  # not cached, so a recovered search is used next time
+        source = "openstreetmap"
+        notes.append("Amazon Location search is unavailable, so this list comes from OpenStreetMap and may be incomplete.")
     try:
         place = cache.cached(f"place:{spot}", 604800, lambda: places.name_of(lat, lon))
     except (OSError, ValueError):
@@ -39,4 +40,5 @@ def find(lat, lon, radius, key, refresh=False):
         g = extras[entry["ground"]]
         entry.update({k: g[k] for k in ("id", "lat", "lon", "locality", "details", "cricket", "private", "fromYouKm") if k in g})
     result["warnings"] = notes + (result["warnings"] if grounds else [])
-    return {**result, "generatedAt": now.isoformat(), "place": place, "radiusKm": radius, "refreshed": refresh}
+    return {**result, "generatedAt": now.isoformat(), "place": place, "radiusKm": radius, "refreshed": refresh,
+            "source": source}

@@ -46,7 +46,7 @@ export function useGrounds(spot, radius) {
       error: "",
     }));
 
-    // refresh=1 makes the server skip its cache and fetch OpenAQ and OpenStreetMap live
+    // refresh=1 makes the server skip its cache and fetch OpenAQ and the ground search live
     const params = { lat: spot.lat, lon: spot.lon, radius, ...(forceFresh.current && { refresh: 1 }) };
     forceFresh.current = false;
 

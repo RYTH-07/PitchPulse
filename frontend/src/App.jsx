@@ -4,6 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import { BlurFade } from "@/components/magicui/blur-fade";
 import { BottomBar } from "@/components/BottomBar";
 import { Comparison } from "@/components/Comparison";
+import { MapSection } from "@/components/MapSection";
 import { GroundCard } from "@/components/GroundCard";
 import { Navbar } from "@/components/Navbar";
 import { RADII, SearchPanel } from "@/components/SearchPanel";
@@ -17,6 +18,7 @@ import { useNow } from "@/hooks/useNow";
 import { usePlaceSearch } from "@/hooks/usePlaceSearch";
 import { useSpot } from "@/hooks/useSpot";
 import { annotate, formatTime } from "@/lib/air";
+import { MAP_ENABLED } from "@/lib/mapFocus";
 
 const FIRST_CARDS = 6;
 const Plain = ({ children }) => children; // phones skip the blur-in animation
@@ -36,7 +38,11 @@ export default function App() {
     [data, now, fetchedAt]
   );
   const best = data?.recommended ? grounds.find((g) => g.ground === data.recommended) : null;
-  const hasStale = grounds.some((g) => g.usable && g.isStale);
+  const cleaner = data?.cleanerButLessCertain ? grounds.find((g) => g.ground === data.cleanerButLessCertain) : null;
+  const usableCount = grounds.filter((g) => g.usable).length;
+  const staleCount = grounds.filter((g) => g.usable && g.isStale).length;
+  const staleHours = Math.round((data?.staleAfterMin ?? 120) / 60);
+  const sections = ["best", ...(usableCount >= 2 ? ["compare"] : []), "grounds", ...(MAP_ENABLED ? ["map"] : [])];
   const wider = RADII.find((km) => km > radius);
   const fromLabel = spot?.mine ? "From you" : "From search point";
   const shown = showAll ? grounds : grounds.slice(0, FIRST_CARDS);
@@ -82,16 +88,20 @@ export default function App() {
 
           {data && grounds.length > 0 && (
             <>
-              {hasStale && best && (
+              {staleCount > 0 && best && (
                 <Alert variant="warning">
                   <TriangleAlert />
-                  <AlertDescription>Some readings are stale. Check each ground's age before you decide.</AlertDescription>
+                  <AlertDescription>
+                    {staleCount} of {usableCount} readings are over {staleHours} hours old and shown as stale. Check each ground's age before you decide.
+                  </AlertDescription>
                 </Alert>
               )}
 
-              <Fade delay={0.05}>
-                <Verdict data={data} best={best} fromLabel={fromLabel} />
-              </Fade>
+              <section id="best" className="scroll-mt-20">
+                <Fade delay={0.05}>
+                  <Verdict data={data} best={best} cleaner={cleaner} fromLabel={fromLabel} />
+                </Fade>
+              </section>
 
               <Comparison grounds={grounds} />
 
@@ -109,16 +119,21 @@ export default function App() {
                 )}
               </section>
 
+              {MAP_ENABLED && <MapSection grounds={grounds} />}
+
               <footer className="space-y-2 border-t border-white/10 pt-4 text-xs text-muted-foreground">
                 <p className="text-pretty">
                   Checked at {formatTime(data.generatedAt)}. A low reading at a station does not mean the air at a ground is safe.
                 </p>
-                <p className="text-pretty">Grounds and places © OpenStreetMap contributors. Readings from OpenAQ.</p>
+                <p className="text-pretty">
+                  {data.source === "openstreetmap" ? "Grounds and places © OpenStreetMap contributors." : "Grounds and map from Amazon Location Service."}{" "}
+                  Readings from OpenAQ. Categories follow the US EPA PM2.5 scale.
+                </p>
               </footer>
             </>
           )}
         </main>
-        <BottomBar loading={loading} locating={locating} onLocate={locate} onRefresh={refresh} />
+        {data && grounds.length > 0 && <BottomBar ids={sections} />}
       </div>
     </MotionConfig>
   );
