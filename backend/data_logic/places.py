@@ -18,6 +18,7 @@ OVERPASS = [
 NOMINATIM = "https://nominatim.openstreetmap.org"
 MAX_GROUNDS = 25
 AWS_MAX_RESULTS = 10
+DEFAULT_BIAS_LON_LAT = [80.2707, 13.0827]  # Chennai / South India anchor required by geo-places SearchText
 
 
 class UpstreamError(OSError):
@@ -191,6 +192,12 @@ def _clean(text):
     return " ".join(str(text or "").split())
 
 
+def _place_part(value):
+    if isinstance(value, dict):
+        return _clean(value.get("Name"))
+    return _clean(value)
+
+
 def is_generic(name):
     return re.sub(r"[^a-z ]", "", _clean(name).lower()).strip() in GENERIC_NAMES
 
@@ -320,10 +327,20 @@ def _same(g, key, other):
     return km < 0.08 or (km < 0.5 and key == re.sub(r"\W", "", other["name"].lower()))
 
 
-def search(text):
+def search(text, bias_lat=None, bias_lon=None):
     """Forward geocode a searched area/city via Amazon Location Service (`geo-places`)."""
+    bias = (
+        [float(bias_lon), float(bias_lat)]
+        if bias_lat is not None and bias_lon is not None
+        else DEFAULT_BIAS_LON_LAT
+    )
     try:
-        response = _aws_client().search_text(QueryText=text, MaxResults=5)
+        response = _aws_client().search_text(
+            QueryText=text,
+            BiasPosition=bias,
+            Filter={"IncludeCountries": ["IND"]},
+            MaxResults=5,
+        )
     except _aws_errors() as error:
         raise UpstreamError(f"Amazon Location place search failed: {error}") from error
     results = []
@@ -348,5 +365,5 @@ def name_of(lat, lon):
     if not items:
         return ""
     address = items[0].get("Address") or {}
-    parts = [address.get(k) for k in ("District", "Locality", "SubRegion", "Region")]
-    return ", ".join(list(dict.fromkeys(_clean(p) for p in parts if _clean(p)))[:2])
+    parts = [_place_part(address.get(k)) for k in ("District", "Locality", "SubRegion", "Region")]
+    return ", ".join(list(dict.fromkeys(p for p in parts if p))[:2])
