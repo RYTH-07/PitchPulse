@@ -3,7 +3,7 @@
 Where should our cricket team practise today? PitchPulse compares nearby grounds by PM2.5 from the closest air-quality stations across India, and says so plainly when it does not have enough reliable data to decide.
 
 **Live app:** https://pitchpulse.amplify.app
-**Demo video:** *Add your Clueso / YouTube demo link here*
+**Demo video:** *https://youtu.be/8jkZkKo8rpY?si=_lMj-8F_JCzcNqJH*
 
 ---
 
