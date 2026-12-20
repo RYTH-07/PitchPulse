@@ -1,7 +1,8 @@
 ﻿import json
 import os
+from datetime import datetime, timezone
 
-from data_logic import cache, places
+from data_logic import cache, forecast, places
 from service import DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS, find
 
 
@@ -26,6 +27,20 @@ def handler(event, context):
 
     try:
         lat, lon = float(params["lat"]), float(params["lon"])
+        if str(params.get("forecast", "")).lower() in ("1", "true", "yes"):
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                return _reply(400, {"error": "lat or lon is out of range."})
+            try:  # the raw hourly forecast is stored per ~1 km cell for the current hour; profiles and anchoring are cheap
+                key = f"forecast:{lat:.2f},{lon:.2f}:{datetime.now(timezone.utc):%Y%m%d%H}"
+                raw = cache.cached(key, 3600, lambda: forecast.fetch_forecast(lat, lon))
+                try:
+                    anchor = float(params["anchor"])  # live PM2.5 at the ground, optional
+                except (KeyError, TypeError, ValueError):
+                    anchor = None
+                return _reply(200, forecast.forecast_view(lat, lon, anchor=anchor, data=raw))
+            except Exception as error:
+                print(f"forecast failed: {error}")
+                return _reply(502, {"error": "The forecast is unavailable right now. Try again shortly."})
         radius = float(params.get("radius") or DEFAULT_RADIUS)
     except (KeyError, TypeError, ValueError):
         return _reply(400, {"error": "lat and lon are required numbers."})

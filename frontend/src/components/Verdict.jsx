@@ -1,19 +1,18 @@
-import { TriangleAlert, Trophy } from "lucide-react";
-import { BorderBeam } from "@/components/magicui/border-beam";
+import { ChevronDown, TriangleAlert, Trophy } from "lucide-react";
+import { AirRing } from "@/components/AirRing";
 import { GroundActions } from "@/components/GroundActions";
+import { Freshness } from "@/components/Freshness";
 import { Facts, GroundNotes } from "@/components/Facts";
-import { Reading } from "@/components/Reading";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { useLightMotion } from "@/hooks/useLightMotion";
-import { bandOf, CONFIDENCE, formatAge, formatKm, sentence, splitName } from "@/lib/air";
+import { bandColor, bandOf, CONFIDENCE, formatAge, formatKm, sentence, splitName } from "@/lib/air";
 
 // The headline depends on how clean the air is, not only on which ground ranked first.
 const TONE = {
-  go: { title: "Best ground now", Icon: Trophy, card: "border-emerald-500/30 bg-emerald-500/[0.06]", head: "text-emerald-300", beam: ["#34d399", "#059669"] },
-  caution: { title: "Best option right now", Icon: Trophy, card: "border-amber-500/30 bg-amber-500/[0.06]", head: "text-amber-300", beam: ["#fbbf24", "#d97706"] },
-  avoid: { title: "Not a good time to practise", Icon: TriangleAlert, card: "border-red-500/30 bg-red-500/[0.06]", head: "text-red-300", beam: ["#f87171", "#b91c1c"] },
+  go: { word: "Good to play", title: "Best ground now", Icon: Trophy, card: "border-emerald-500/30 bg-emerald-500/[0.06]", head: "text-emerald-300", beam: ["#34d399", "#059669"] },
+  caution: { word: "Play with care", title: "Best option right now", Icon: Trophy, card: "border-amber-500/30 bg-amber-500/[0.06]", head: "text-amber-300", beam: ["#fbbf24", "#d97706"] },
+  avoid: { word: "Better to skip", title: "Not a good time to play", Icon: TriangleAlert, card: "border-red-500/30 bg-red-500/[0.06]", head: "text-red-300", beam: ["#f87171", "#b91c1c"] },
 };
 
 function Notes({ warnings }) {
@@ -40,7 +39,6 @@ function Notes({ warnings }) {
 
 // Either the best ground, or an honest "no recommendation" guardrail
 export function Verdict({ data, best, cleaner, fromLabel }) {
-  const light = useLightMotion();
   if (!best) {
     return (
       <Alert variant="warning">
@@ -63,29 +61,25 @@ export function Verdict({ data, best, cleaner, fromLabel }) {
 
   return (
     <Card className={`relative overflow-hidden ${tone.card}`}>
-      {!light && <BorderBeam size={90} duration={10} colorFrom={tone.beam[0]} colorTo={tone.beam[1]} />}
+      <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:items-center sm:gap-7 sm:text-left">
+        <AirRing value={best.pm25} color={bandColor(best.category)} word={tone.word} />
 
-      <h2 className={`flex items-center gap-2 text-base font-semibold ${tone.head}`}>
-        <tone.Icon className="size-4" />
-        {tone.title}
-      </h2>
-
-      <div>
-        {data.verdict === "avoid" && <p className="text-xs text-muted-foreground">Most reliable reading:</p>}
-        <h3 className="text-balance text-2xl font-bold leading-tight">{title}</h3>
-        {locality && <p className="mt-1 text-sm text-muted-foreground">{locality}</p>}
-      </div>
-
-      <div className="flex items-end justify-between gap-3">
-        <p className={`flex items-baseline gap-1.5 text-5xl font-bold tabular-nums ${band.text}`}>
-          <Reading value={best.pm25} />
-          <span className="text-sm font-normal text-muted-foreground">µg/m³</span>
-        </p>
-        <div className="flex flex-col items-end gap-1.5">
-          <Badge className={band.badge}>{sentence(best.category)}</Badge>
-          <Badge className={confidence.badge}>{confidence.label}</Badge>
+        <div className="min-w-0 space-y-2">
+          <p className={`text-sm font-medium ${tone.head}`}>{tone.title}</p>
+          <p className={`text-3xl font-bold leading-none sm:text-4xl ${tone.head}`}>{tone.word}</p>
+          <div>
+            {data.verdict === "avoid" && <p className="text-xs text-muted-foreground">Most reliable reading:</p>}
+            <h3 className="text-balance text-xl font-semibold leading-tight">{title}</h3>
+            {locality && <p className="mt-0.5 text-sm text-muted-foreground">{locality}</p>}
+          </div>
+          <div className="flex flex-wrap justify-center gap-1.5 sm:justify-start">
+            <Badge className={band.badge}>{sentence(best.category)}</Badge>
+            <Badge className={confidence.badge}>{confidence.label}</Badge>
+          </div>
         </div>
       </div>
+
+      <Freshness ground={best} best={best} staleAfter={data.staleAfterMin} />
 
       <p className="text-pretty text-sm">{data.advice}</p>
 
@@ -101,14 +95,19 @@ export function Verdict({ data, best, cleaner, fromLabel }) {
         </div>
       )}
 
-      <details className="text-sm">
-        <summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">Why this ground</summary>
-        <p className="text-pretty pb-2 text-muted-foreground">{best.why} {best.confidenceReason}</p>
+      <details className="group text-sm">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between text-muted-foreground">
+          Why this ground &amp; station details
+          <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="space-y-3 pb-2">
+          <p className="text-pretty text-muted-foreground">{best.why} {best.confidenceReason}</p>
+          <Facts ground={best} fromLabel={fromLabel} />
+          <GroundNotes ground={best} />
+        </div>
       </details>
 
       <div className="space-y-3 border-t border-white/10 pt-3">
-        <Facts ground={best} fromLabel={fromLabel} />
-        <GroundNotes ground={best} />
         <Notes warnings={data.warnings} />
         <GroundActions ground={best} heading={tone.title} />
       </div>

@@ -1,4 +1,5 @@
 """Comparison Module: turns judge()/rank() results into the final recommendation."""
+from .profiles import DEFAULT_PROFILE, PROFILES, get_profile, verdict_for_value
 
 # Settings. Change a number here and the whole module follows.
 STALE_AFTER_MIN = 120    # a reading older than this is flagged as stale (PM2.5 moves slowly within 2 hours)
@@ -106,11 +107,12 @@ def pm25_label(pm25):
     return "hazardous"
 
 
-def make_advice(best):
+def make_advice(best, profile=None):
     """Practice advice for the recommended ground. best is one entry from build_entry()."""
     if best is None:
         return "No reliable reading is available, so no recommendation can be made."
 
+    profile = profile or get_profile(DEFAULT_PROFILE)
     label = pm25_label(best["pm25"])
     if best["isStale"] or best["confidence"] == "low":
         return (f"{best['ground']} showed {label} air ({best['pm25']} PM2.5), "
@@ -118,20 +120,43 @@ def make_advice(best):
                 f"Check again in {RECHECK_MIN} minutes before deciding.")
     text = (f"Current air at {best['ground']} is estimated as {label} ({best['pm25']} PM2.5), "
             f"based on a recent nearby station, not a measurement on the pitch.")
-    if best["pm25"] > PM25_BANDS[2][0]:
-        text += " Even this option is polluted: consider a shorter, lighter session or postponing."
+    verdict = verdict_for(best, profile)
+    if verdict == "avoid":
+        text += (f" That is above the {profile['avoidAbove']} limit for {profile['label'].lower()}: "
+                 "consider a shorter, lighter session or postponing.")
+    elif verdict == "caution":
+        text += (f" That is above the {profile['goMax']} comfort level for {profile['label'].lower()}, "
+                 "so keep the session shorter and watch for coughing or tiredness.")
     return text
 
 
-def verdict_for(best):
-    """go / caution / avoid / unknown, from the recommended entry."""
+def verdict_for(best, profile=None):
+    """go / caution / avoid / unknown, from the recommended entry and an activity profile."""
     if best is None:
         return "unknown"
-    if best["pm25"] > PM25_BANDS[2][0]:
-        return "avoid"
-    if best["pm25"] > PM25_BANDS[1][0] or best["isStale"]:
-        return "caution"
-    return "go"
+    return verdict_for_value(best["pm25"], profile or get_profile(DEFAULT_PROFILE), stale=best["isStale"])
+
+
+def profile_views(entries, best, reliable):
+    """Verdict, summary and advice for every activity profile, so the browser can switch without a new request."""
+    views = {}
+    for pid, profile in PROFILES.items():
+        verdict = verdict_for(best, profile) if (best and reliable) else "unknown"
+        if best is None:
+            summary = "Not enough fresh data to recommend a ground right now."
+        elif not reliable:
+            summary = "No recommendation: every available reading is distant or old."
+        elif verdict == "avoid":
+            summary = (f"Not a good time for {profile['label'].lower()}: even the most reliable reading, "
+                       f"at {best['ground']}, is {pm25_label(best['pm25'])}.")
+        else:
+            summary = f"{best['ground']} is the best-supported choice for {profile['label'].lower()}."
+        views[pid] = {"id": pid, "label": profile["label"], "goMax": profile["goMax"],
+                      "avoidAbove": profile["avoidAbove"], "verdict": verdict, "summary": summary,
+                      "advice": make_advice(best, profile)}
+    for e in entries:  # how each ground suits each activity
+        e["fit"] = {pid: (verdict_for(e, p) if e["status"] == "ok" else "unknown") for pid, p in PROFILES.items()}
+    return views
 
 
 def compare(results):
@@ -160,6 +185,8 @@ def compare(results):
 
     if not usable:
         return {
+            "profiles": profile_views(entries, None, False),
+            "defaultProfile": DEFAULT_PROFILE,
             "recommended": None,
             "verdict": "unknown",
             "cleanerButLessCertain": None,
@@ -221,6 +248,8 @@ def compare(results):
         best["why"] = "Listed first, but its low-confidence reading is too weak to recommend it."
         warnings.append(f"Even the best option, {best['ground']}, has a low-confidence reading.")
     return {
+        "profiles": profile_views(entries, best, reliable),
+        "defaultProfile": DEFAULT_PROFILE,
         "recommended": best["ground"] if reliable else None,
         "verdict": verdict_for(best) if reliable else "unknown",
         "cleanerButLessCertain": cleaner_name if reliable else None,

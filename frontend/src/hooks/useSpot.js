@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
-// Where the search is centred: the person's location or a place they searched for
+// Where the search is centred: the person's location or a place they searched for.
+// Nothing is looked up on page load: the person taps "Use my location" or searches.
 export function useSpot() {
   const [spot, setSpot] = useState(null); // { lat, lon, label?, mine }
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState("");
-  const [askFirst, setAskFirst] = useState(false); // explain before the browser prompt
+  const [askFirst, setAskFirst] = useState(true); // explain first; location is only requested when the person taps the button
   const chosen = useRef(false); // a searched place beats a late location answer
 
   const locate = useCallback(() => {
@@ -43,23 +44,6 @@ export function useSpot() {
     setNotice("");
     setSpot({ lat: place.lat.toFixed(3), lon: place.lon.toFixed(3), label: place.name, mine: false });
   }, []);
-
-  // Already allowed (or blocked, which shows its own message): go straight on. Otherwise explain first.
-  useEffect(() => {
-    let cancelled = false;
-    const ask = () => !cancelled && setAskFirst(true);
-    if (!navigator.permissions?.query) {
-      ask();
-      return;
-    }
-    navigator.permissions
-      .query({ name: "geolocation" })
-      .then(({ state }) => (cancelled ? null : state === "prompt" ? ask() : locate()))
-      .catch(ask);
-    return () => {
-      cancelled = true;
-    };
-  }, [locate]);
 
   return { spot, locating, notice, askFirst, locate, choose };
 }

@@ -99,3 +99,31 @@ export function annotate(grounds, minutesSinceFetch) {
     };
   });
 }
+
+// "12 min ago", "3h 5m ago". Used for the always-visible freshness line.
+export function formatAgo(minutes) {
+  if (!Number.isFinite(minutes)) return "time unknown";
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.floor(m / 60)}h ${m % 60}m ago`;
+  return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h ago`;
+}
+
+const TIER = { high: 0, medium: 0, low: 1, none: 2 }; // same grouping as the backend ranking
+
+// Why a reading deserves less trust, in words, from the numbers the backend sent. null when it is solid.
+export function trustNote(ground, best) {
+  if (!ground.usable) return null;
+  const reasons = [];
+  if (ground.distanceKm > 3) reasons.push(`the station is ${ground.distanceKm} km away`);
+  if (ground.isStale || ground.age > 120) reasons.push(`the reading is ${formatAgo(ground.age).replace(" ago", "")} old`);
+  const cleanerButWeaker =
+    best && ground.ground !== best.ground && ground.pm25 < best.pm25 && (TIER[ground.confidence] ?? 2) > (TIER[best.confidence] ?? 0);
+  if (reasons.length === 0 && !cleanerButWeaker) return null;
+  const why = reasons.join(" and ") || "its reading is less reliable";
+  if (cleanerButWeaker) {
+    return `Lower number than ${splitName(best).title}, but ${why}, so we trust it less.`;
+  }
+  return `${sentence(why)}, so treat this number with caution.`;
+}

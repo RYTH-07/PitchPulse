@@ -68,7 +68,7 @@ class Fallback(unittest.TestCase):
                 mock.patch.object(places, "name_of", return_value="Chennai"):
             body = service.find(13.06, 80.27, 5, "key")
         self.assertEqual(body["grounds"][0]["ground"], "Chepauk")
-        self.assertTrue(any("busy" in w for w in body["warnings"]))
+        self.assertTrue(any("unavailable" in w for w in body["warnings"]))
 
 
 BENGALURU = [
@@ -244,7 +244,8 @@ class AmazonLocation(unittest.TestCase):
 
     def test_asks_for_cricket_grounds_biased_to_lon_lat(self):
         _, client = self.discover()
-        client.search_text.assert_called_once_with(QueryText="cricket ground", BiasPosition=[80.25, 13.04], MaxResults=10)
+        client.search_text.assert_called_once_with(QueryText="cricket ground", BiasPosition=[80.25, 13.04], MaxResults=10,
+                                                  IntendedUse="Storage")
 
     def test_results_become_grounds_with_details(self):
         grounds, _ = self.discover()
@@ -253,8 +254,7 @@ class AmazonLocation(unittest.TestCase):
         self.assertEqual((chepauk["id"], chepauk["lat"], chepauk["lon"]), ("p1", 13.0628, 80.2793))
         self.assertEqual(chepauk["details"], {
             "locality": "Chepauk", "address": "Wallajah Rd, Chepauk, Chennai 600005, India",
-            "venueType": "Cricket Ground", "tags": {},
-            "mapUrl": "https://www.openstreetmap.org/?mlat=13.0628&mlon=80.2793#map=17/13.0628/80.2793"})
+            "venueType": "Cricket Ground", "tags": {}})
         self.assertEqual(by_name["Guru Nanak College Cricket Ground"]["details"]["locality"], "Chennai")  # no District
 
     def test_results_outside_the_radius_are_dropped(self):
@@ -283,7 +283,7 @@ class AmazonLocation(unittest.TestCase):
             cache._memory.clear()
             body = service.find(13.06, 80.27, 5, "key")
         self.assertEqual(body["grounds"][0]["ground"], "Chepauk")
-        self.assertTrue(any("busy" in w for w in body["warnings"]))
+        self.assertTrue(any("unavailable" in w for w in body["warnings"]))
 
     def test_aws_grounds_reach_the_api_response(self):
         from data_logic import cache

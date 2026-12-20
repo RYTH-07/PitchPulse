@@ -1,11 +1,13 @@
 import { ChevronDown } from "lucide-react";
 import { GroundActions } from "@/components/GroundActions";
+import { Freshness } from "@/components/Freshness";
 import { Facts, GroundNotes } from "@/components/Facts";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardFooter } from "@/components/ui/card";
-import { bandOf, CONFIDENCE, formatKm, sentence, splitName, venueBadges } from "@/lib/air";
+import { verdictStyle } from "@/lib/profiles";
+import { bandColor, bandOf, CONFIDENCE, formatKm, sentence, splitName, venueBadges } from "@/lib/air";
 
-export function GroundCard({ ground, fromLabel }) {
+export function GroundCard({ ground, fromLabel, profile, best, staleAfter }) {
   const { title, locality } = splitName(ground);
   const band = bandOf(ground.category);
   const confidence = CONFIDENCE[ground.confidence] ?? CONFIDENCE.none;
@@ -14,7 +16,7 @@ export function GroundCard({ ground, fromLabel }) {
   const badges = venueBadges(ground.details);
 
   return (
-    <Card className="h-full">
+    <Card className="h-full border-l-4" style={{ borderLeftColor: ground.usable ? bandColor(ground.category) : "rgba(255,255,255,0.1)" }}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-balance font-semibold leading-snug">{heading}</h3>
@@ -41,12 +43,18 @@ export function GroundCard({ ground, fromLabel }) {
             <Badge variant="secondary">{ground.tiedRank ? `Tied for #${ground.tiedRank}` : `#${ground.rank}`}</Badge>
             <Badge className={band.badge}>{sentence(ground.category)}</Badge>
             <Badge className={confidence.badge}>{confidence.label}</Badge>
+            {profile && ground.fit?.[profile.id] && (
+              <Badge className={verdictStyle(ground.fit[profile.id]).badge}>
+                {verdictStyle(ground.fit[profile.id]).label} · {profile.label}
+              </Badge>
+            )}
           </>
         ) : (
           <Badge className="border-white/15 text-slate-300">Not enough data</Badge>
         )}
       </div>
 
+      <Freshness ground={ground} best={best} staleAfter={staleAfter} />
       {!ground.usable && <p className="text-pretty text-sm text-muted-foreground">{ground.confidenceReason}</p>}
       <GroundNotes ground={ground} />
 

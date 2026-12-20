@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { List, Map as MapIcon, Scale, Trophy } from "lucide-react";
+import { CalendarClock, CloudSun, List, Map as MapIcon, Scale, Trophy } from "lucide-react";
 
 const ITEMS = [
   { id: "best", label: "Best", Icon: Trophy },
+  { id: "forecast", label: "Forecast", Icon: CalendarClock },
+  { id: "conditions", label: "Weather", Icon: CloudSun },
   { id: "compare", label: "Compare", Icon: Scale },
   { id: "grounds", label: "Grounds", Icon: List },
   { id: "map", label: "Map", Icon: MapIcon },

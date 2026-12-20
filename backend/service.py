@@ -1,8 +1,9 @@
 """One request: discover grounds, fetch nearby readings, compare."""
 from datetime import datetime, timezone
 
-from data_logic import cache, places
+from data_logic import cache, explain, places, scoring
 from data_logic.comparison import compare
+from data_logic.conditions import fetch_conditions
 from data_logic.openaq import fetch_readings
 from data_logic.rules import MAX_KM, rank
 
@@ -33,8 +34,16 @@ def find(lat, lon, radius, key, refresh=False):
         except (OSError, ValueError) as error:
             print(f"OpenAQ unavailable: {error}")
             notes.append("Air-quality data is unavailable right now. Try again in a few minutes.")
+    conditions = None
+    if grounds:
+        try:  # extra context only: a failure here never affects the PM2.5 answer
+            conditions = fetch_conditions(lat, lon, cached=cache.cached, refresh=refresh)
+        except (OSError, ValueError) as error:
+            print(f"weather unavailable: {error}")
     now = datetime.now(timezone.utc)
     result = compare(rank(grounds, readings, now))
+    scoring.attach(result, conditions)
+    explain.attach(result, conditions)
     extras = {g["name"]: g for g in grounds}
     for entry in result["grounds"]:
         g = extras[entry["ground"]]

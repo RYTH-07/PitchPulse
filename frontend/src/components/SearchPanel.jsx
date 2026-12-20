@@ -7,6 +7,14 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export const RADII = [5, 10, 15]; // km; the API accepts 1 to 15
 
+// One tap to see real results without typing
+const QUICK_PLACES = [
+  { name: "Velachery, Chennai", label: "Velachery", lat: 12.9791, lon: 80.2209 },
+  { name: "T. Nagar, Chennai", label: "T. Nagar", lat: 13.0418, lon: 80.2341 },
+  { name: "Anna Nagar, Chennai", label: "Anna Nagar", lat: 13.085, lon: 80.2101 },
+  { name: "Connaught Place, Delhi", label: "Delhi (smog)", lat: 28.6315, lon: 77.2167 },
+];
+
 export function SearchPanel({ placeLine, radius, onRadius, locating, onLocate, search, onChoose }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false); // full search form, instead of the one-line summary
@@ -94,6 +102,20 @@ export function SearchPanel({ placeLine, radius, onRadius, locating, onLocate, s
           ))}
         </ul>
       )}
+
+      <div className="flex flex-wrap items-center gap-2" aria-label="Quick places">
+        <span className="text-sm text-muted-foreground">Try:</span>
+        {QUICK_PLACES.map((place) => (
+          <Button
+            key={place.label}
+            variant="outline"
+            onClick={() => { setQuery(""); search.clear(); setOpen(false); onChoose(place); }}
+            className="h-11 rounded-full px-4"
+          >
+            {place.label}
+          </Button>
+        ))}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={() => { setOpen(false); onLocate(); }} disabled={locating} className="h-11 gap-2 px-3">

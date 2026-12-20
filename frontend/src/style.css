@@ -1,13 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/outfit";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Geist Variable", sans-serif;
-  --font-heading: var(--font-sans);
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-heading: "Outfit Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -66,6 +67,7 @@
     @apply min-h-screen text-foreground antialiased;
     background: linear-gradient(180deg, #0e1613 0%, var(--background) 480px);
   }
+  h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.01em; }
   p { text-wrap: pretty; }
 }
 
